@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance System with Search, Sort, Highlight</title>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { font-family: Arial, sans-serif; background:#f4f4f4; padding:20px;}
+h1,h2{ text-align:center; color:#333;}
+table { width:100%; border-collapse:collapse; background:white; margin-top:20px;}
+th,td { border:1px solid #aaa; padding:8px; text-align:center; cursor:pointer;}
+th{ background:#333; color:white; font-weight:bold;}
+.good{background-color:#c2f7c2;}
+.warning{background-color:#fff5a3;}
+.bad{background-color:#ffb3b3;}
+form{ width:50%; margin:20px auto; background:white; padding:20px; border-radius:8px;}
+label{font-weight:bold;}
+input{width:100%; padding:8px; margin-top:5px; border:1px solid #aaa; border-radius:4px;}
+.error{ color:red; font-size:13px; margin-top:3px;}
+#successMsg{ text-align:center; color:green; font-weight:bold; margin-top:10px;}
+button{ width:100%; padding:10px; margin-top:10px; background:#333; color:white; border:none; cursor:pointer;}
+button:hover{ background:#555;}
+#reportSection{ width:60%; margin:20px auto; text-align:center;}
+canvas{ margin-top:20px;}
+#controls{ width:60%; margin: 20px auto; text-align:center;}
+#searchInput{ width:50%; padding:8px; margin-bottom:10px;}
+#sortMsg{ margin-top:10px; font-weight:bold;}
+</style>
+</head>
+<body>
+
+<h1>Attendance Table</h1>
+
+<div id="controls">
+<input type="text" id="searchInput" placeholder="Search by Name">
+<br>
+<button id="highlightBtn">Highlight Excellent Students</button>
+<button id="resetBtn">Reset Colors</button>
+<br>
+<button id="sortAbsBtn">Sort by Absences (Ascending)</button>
+<button id="sortParBtn">Sort by Participation (Descending)</button>
+<div id="sortMsg"></div>
+</div>
+
+<table id="attendanceTable">
+<thead>
+<tr>
+<th>Last Name</th><th>First Name</th>
+<th>S1</th><th>S2</th><th>S3</th><th>S4</th><th>S5</th><th>S6</th>
+<th>P1</th><th>P2</th><th>P3</th><th>P4</th><th>P5</th><th>P6</th>
+<th>Absences</th><th>Participation</th><th>Message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ahmed</td><td>Sara</td>
+<td>✓</td><td></td><td>✓</td><td></td><td>✓</td><td></td>
+<td>✓</td><td></td><td>✓</td><td></td><td></td><td></td>
+<td class="abs"></td><td class="par"></td><td class="msg"></td>
+</tr>
+<tr>
+<td>Yacine</td><td>Ali</td>
+<td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td>
+<td>✓</td><td>✓</td><td></td><td>✓</td><td></td><td>✓</td>
+<td class="abs"></td><td class="par"></td><td class="msg"></td>
+</tr>
+<tr>
+<td>Houcine</td><td>Rania</td>
+<td>✓</td><td></td><td>✓</td><td>✓</td><td></td><td></td>
+<td>✓</td><td></td><td></td><td>✓</td><td>✓</td><td></td>
+<td class="abs"></td><td class="par"></td><td class="msg"></td>
+</tr>
+</tbody>
+</table>
+
+<h2>Add New Student</h2>
+<form id="studentForm">
+<label>Student ID</label>
+<input type="text" id="studentId">
+<div id="idError" class="error"></div>
+<label>Last Name</label>
+<input type="text" id="lastName">
+<div id="lnError" class="error"></div>
+<label>First Name</label>
+<input type="text" id="firstName">
+<div id="fnError" class="error"></div>
+<label>Email</label>
+<input type="text" id="email">
+<div id="emailError" class="error"></div>
+<button type="submit">Submit</button>
+</form>
+<div id="successMsg"></div>
+
+<button id="showReportBtn">Show Report</button>
+<div id="reportSection">
+<h2>Attendance Report</h2>
+<canvas id="reportChart" width="400" height="200"></canvas>
+</div>
+
+<script>
+function updateTable(){
+    $("#attendanceTable tbody tr").each(function(){
+        let tds=$(this).find("td");
+        let attendance=tds.slice(2,8);
+        let participation=tds.slice(8,14);
+        let absences=attendance.filter(function(){return $(this).text().trim()!=="✓";}).length;
+        let par=participation.filter(function(){return $(this).text().trim()==="✓";}).length;
+        $(this).find(".abs").text(absences+" Abs");
+        $(this).find(".par").text(par+" Par");
+        $(this).removeClass("good warning bad");
+        if(absences<3) $(this).addClass("good");
+        else if(absences<=4) $(this).addClass("warning");
+        else $(this).addClass("bad");
+
+        let msg="";
+        if(absences>=5) msg="Excluded – too many absences – You need to participate more";
+        else if(absences>=3) msg="Warning – attendance low – You need to participate more";
+        else if(par>=4) msg="Good attendance – Excellent participation";
+        else msg="Good attendance – Try to participate more";
+
+        $(this).find(".msg").text(msg);
+    });
+}
+updateTable();
+
+$("#studentForm").submit(function(e){
+    e.preventDefault();
+    let valid=true;
+    $("#idError,#lnError,#fnError,#emailError,#successMsg").text("");
+
+    let id=$("#studentId").val().trim();
+    let ln=$("#lastName").val().trim();
+    let fn=$("#firstName").val().trim();
+    let email=$("#email").val().trim();
+
+    if(!/^[0-9]+$/.test(id)){ $("#idError").text("Student ID must be numbers only."); valid=false; }
+    if(!/^[A-Za-z]+$/.test(ln)){ $("#lnError").text("Last Name must be letters only."); valid=false; }
+    if(!/^[A-Za-z]+$/.test(fn)){ $("#fnError").text("First Name must be letters only."); valid=false; }
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ $("#emailError").text("Invalid email format."); valid=false; }
+
+    if(!valid) return;
+
+    let newRow=`<tr>
+    <td>${ln}</td><td>${fn}</td>
+    <td></td><td></td><td></td><td></td><td></td><td></td>
+    <td></td><td></td><td></td><td></td><td></td><td></td>
+    <td class="abs"></td><td class="par"></td><td class="msg"></td></tr>`;
+
+    $("#attendanceTable tbody").append(newRow);
+    updateTable();
+    $("#studentForm")[0].reset();
+    $("#successMsg").text("Student added successfully!");
+});
+
+$("#showReportBtn").click(function(){
+    let total=$("#attendanceTable tbody tr").length;
+    let presentCount=0, parCount=0;
+
+    $("#attendanceTable tbody tr").each(function(){
+        let attendance=$(this).find("td").slice(2,8);
+        let participation=$(this).find("td").slice(8,14);
+        presentCount += attendance.filter(function(){return $(this).text().trim()==="✓";}).length;
+        parCount += participation.filter(function(){return $(this).text().trim()==="✓";}).length;
+    });
+
+    let ctx=$("#reportChart")[0].getContext("2d");
+    new Chart(ctx,{
+        type:'bar',
+        data:{
+            labels:['Total Students','Attendance','Participation'],
+            datasets:[{
+                label:'Count',
+                data:[total,presentCount,parCount],
+                backgroundColor:['#36a2eb','#4caf50','#ff9800']
+            }]
+        },
+        options:{responsive:true,scales:{y:{beginAtZero:true}}}
+    });
+});
+
+$(document).on("click","#attendanceTable tbody td",function(){
+    let colIndex = $(this).index();
+    if(colIndex >= 2 && colIndex <= 13){
+        if($(this).text().trim()==="✓"){
+            $(this).text("");
+        } else {
+            $(this).text("✓");
+        }
+        updateTable();
+    }
+});
+
+$(document).on("mouseenter","#attendanceTable tbody tr",function(){ $(this).css("background-color","#d3e0f0"); });
+$(document).on("mouseleave","#attendanceTable tbody tr",function(){ updateTable(); });
+
+$(document).on("click","#attendanceTable tbody tr",function(e){
+    if($(e.target).index() >= 2 && $(e.target).index() <= 13) return;
+    let ln=$(this).find("td:eq(0)").text();
+    let fn=$(this).find("td:eq(1)").text();
+    let abs=$(this).find(".abs").text();
+    alert(`Student: ${fn} ${ln}\nAbsences: ${abs}`);
+});
+
+/* ----------------- Highlight ----------------- */
+$("#highlightBtn").click(function(){
+    $("#attendanceTable tbody tr").each(function(){
+        let abs=parseInt($(this).find(".abs").text());
+        if(abs<3) $(this).animate({backgroundColor:"#90ee90"},500).animate({backgroundColor:"#c2f7c2"},500);
+    });
+});
+
+/* ----------------- RESET COLORS (Fixed) ----------------- */
+$("#resetBtn").click(function(){
+    $("#attendanceTable tbody tr").css("background-color", "");
+    updateTable();
+});
+/* ----------------- Search ----------------- */
+$("#searchInput").on("keyup",function(){
+    let val=$(this).val().toLowerCase();
+    $("#attendanceTable tbody tr").filter(function(){
+        let ln=$(this).find("td:eq(0)").text().toLowerCase();
+        let fn=$(this).find("td:eq(1)").text().toLowerCase();
+        $(this).toggle(ln.includes(val) || fn.includes(val));
+    });
+});
+
+/* ----------------- Sorting ----------------- */
+function sortTable(compareFn,msg){
+    let rows=$("#attendanceTable tbody tr").get();
+    rows.sort(compareFn);
+    $.each(rows,function(index,row){ $("#attendanceTable tbody").append(row); });
+    $("#sortMsg").text(msg);
+}
+
+$("#sortAbsBtn").click(function(){
+    sortTable(function(a,b){
+        let aAbs=parseInt($(a).find(".abs").text());
+        let bAbs=parseInt($(b).find(".abs").text());
+        return aAbs-bAbs;
+    },"Currently sorted by absences (ascending)");
+});
+
+$("#sortParBtn").click(function(){
+    sortTable(function(a,b){
+        let aPar=parseInt($(a).find(".par").text());
+        let bPar=parseInt($(b).find(".par").text());
+        return bPar-aPar;
+    },"Currently sorted by participation (descending)");
+});
+</script>
+</body>
+</html>
+
